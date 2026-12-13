@@ -34,6 +34,10 @@ impl<'a> Scanner<'a> {
         }
     }
 
+    pub fn peek_one(&mut self) -> Option<char> {
+        self.chars.peek().map(|&(_, c)| c)
+    }
+
     pub fn add_token(&mut self, token_type: TokenType) {
         let lexeme = self.src[self.start..self.current_pos()].to_string();
         self.tokens.push(Token {
@@ -51,39 +55,130 @@ impl<'a> Scanner<'a> {
         }
     }
 
+    fn match_identifier(&mut self, ident: &str) -> TokenType {
+        match ident {
+            "and" => TokenType::AND,
+            "class" => TokenType::CLASS,
+            "else" => TokenType::ELSE,
+            "false" => TokenType::FALSE,
+            "for" => TokenType::FOR,
+            "fun" => TokenType::FUN,
+            "if" => TokenType::IF,
+            "nil" => TokenType::NIL,
+            "or" => TokenType::OR,
+            "print" => TokenType::PRINT,
+            "return" => TokenType::RETURN,
+            "super" => TokenType::SUPER,
+            "this" => TokenType::THIS,
+            "true" => TokenType::TRUE,
+            "var" => TokenType::VAR,
+            "while" => TokenType::WHILE,
+            _ => TokenType::IDENTIFIER,
+        }
+    }
+
     pub fn scan_tokens(mut self) -> Result<Vec<Token>, Vec<LoxError>> {
         while let Some((start, c)) = self.chars.next() {
             self.start = start;
-            match c {
+            let token_type = match c {
                 //casos single char
-                '(' => self.add_token(TokenType::LEFT_PAREN),
-                ')' => self.add_token(TokenType::RIGHT_PAREN),
-                '{' => self.add_token(TokenType::LEFT_BRACE),
-                '}' => self.add_token(TokenType::RIGHT_BRACE),
-                ',' => self.add_token(TokenType::COMMA),
-                '.' => self.add_token(TokenType::DOT),
-                '-' => self.add_token(TokenType::MINUS),
-                '+' => self.add_token(TokenType::PLUS),
-                ';' => self.add_token(TokenType::SEMICOLON),
-                '*' => self.add_token(TokenType::STAR),
+                '(' => TokenType::LEFT_PAREN,
+                ')' => TokenType::RIGHT_PAREN,
+                '{' => TokenType::LEFT_BRACE,
+                '}' => TokenType::RIGHT_BRACE,
+                ',' => TokenType::COMMA,
+                '.' => TokenType::DOT,
+                '-' => TokenType::MINUS,
+                '+' => TokenType::PLUS,
+                ';' => TokenType::SEMICOLON,
+                '*' => TokenType::STAR,
 
                 // casos peek condicionales
                 //
                 '!' => {
-                    let token_type = if self.match_next('=') {
+                    if self.match_next('=') {
                         TokenType::BANG_EQUAL
                     } else {
                         TokenType::BANG
-                    };
-                    self.add_token(token_type);
+                    }
                 }
-                '\n' => self.line += 1,
+
+                '=' => {
+                    if self.match_next('=') {
+                        TokenType::EQUAL_EQUAL
+                    } else {
+                        TokenType::EQUAL
+                    }
+                }
+
+                '<' => {
+                    if self.match_next('=') {
+                        TokenType::LESS_EQUAL
+                    } else {
+                        TokenType::LESS
+                    }
+                }
+                '>' => {
+                    if self.match_next('=') {
+                        TokenType::GREATER_EQUAL
+                    } else {
+                        TokenType::GREATER
+                    }
+                }
+
+                // comentarios
+                '/' => {
+                    if self.match_next('/') {
+                        while self.peek_one().unwrap() != '\n' {
+                            self.chars.next();
+                        }
+                        continue;
+                    } else {
+                        TokenType::SLASH
+                    }
+                }
+
+                // numeros
+                '0'..='9' => {
+                    while let Some(digit) = self.peek_one() {
+                        if digit.is_ascii_digit() || digit == '.' {
+                            //println!("{num_string}");
+                            self.chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    let num: f64 = self.src[self.start..self.current_pos()].parse().unwrap();
+                    TokenType::NUMBER(num)
+                }
+
+                //identificadores
+                'a'..='z' | 'A'..='Z' | '_' => {
+                    while let Some(c) = self.peek_one() {
+                        if c.is_ascii_alphanumeric() || c == '_' {
+                            self.chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    let position = self.current_pos();
+                    self.match_identifier(&self.src[self.start..position])
+                }
+
+                '\n' => {
+                    self.line += 1;
+                    continue;
+                }
                 c if c.is_whitespace() => continue,
-                _ => self.errors.push(LoxError::new(
-                    self.line,
-                    format!("Este caracter `{}` no forma parte de el lenguaje Lox ", c),
-                )),
-            }
+                _ => {
+                    self.errors.push(LoxError::new(
+                        self.line,
+                        format!("Este caracter `{}` no forma parte de el lenguaje Lox ", c),
+                    ));
+                    continue;
+                }
+            };
+            self.add_token(token_type);
         }
 
         self.tokens.push(Token {

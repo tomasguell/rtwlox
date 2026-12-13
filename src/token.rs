@@ -1,6 +1,6 @@
 #![allow(non_camel_case_types)]
 use std::fmt;
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TokenType {
     // Single-character tokens.
     LEFT_PAREN,

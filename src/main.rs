@@ -1,6 +1,8 @@
 mod error;
+mod parser;
 mod scanner;
 mod token;
+
 use scanner::Scanner;
 use std::fs;
 use std::io::{self, Write};
