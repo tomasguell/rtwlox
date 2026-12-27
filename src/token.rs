@@ -27,7 +27,7 @@ pub enum TokenType {
 
     // Literals.
     IDENTIFIER,
-    STRING,
+    STRING(String),
     NUMBER(f64),
 
     // Keywords.
@@ -50,7 +50,7 @@ pub enum TokenType {
 
     EOF,
 }
-
+#[derive(Clone)]
 pub struct Token {
     pub token_type: TokenType,
     pub lexeme: String,

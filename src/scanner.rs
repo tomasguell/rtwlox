@@ -165,13 +165,37 @@ impl<'a> Scanner<'a> {
                     self.match_identifier(&self.src[self.start..position])
                 }
 
+                // strings
+                //
+                '"' => {
+                    let mut esta_terminado = false;
+                    while let Some(c) = self.peek_one() {
+                        self.chars.next();
+                        if c == '"' {
+                            esta_terminado = true;
+                            break;
+                        }
+                        if c == '\n' {
+                            self.line += 1;
+                        }
+                    }
+                    if esta_terminado {
+                        let position = self.current_pos();
+                        TokenType::STRING((&self.src[self.start + 1..position - 1]).to_string())
+                    } else {
+                        self.errors
+                            .push(LoxError::scan(self.line, format!("String sin terminar ")));
+                        continue;
+                    }
+                }
+
                 '\n' => {
                     self.line += 1;
                     continue;
                 }
                 c if c.is_whitespace() => continue,
                 _ => {
-                    self.errors.push(LoxError::new(
+                    self.errors.push(LoxError::scan(
                         self.line,
                         format!("Este caracter `{}` no forma parte de el lenguaje Lox ", c),
                     ));

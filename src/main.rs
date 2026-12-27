@@ -1,15 +1,17 @@
 mod error;
+mod interpreter;
 mod parser;
 mod scanner;
 mod token;
 
+use crate::error::LoxError;
+use crate::interpreter::Interpreter;
+use parser::Parser;
 use scanner::Scanner;
 use std::fs;
 use std::io::{self, Write};
 use std::process::ExitCode;
 use token::Token;
-
-use crate::error::LoxError;
 fn run_prompt() -> ExitCode {
     println!("Empezando el modo shell, terminar con CTRL+D");
     let mut line = String::new();
@@ -57,6 +59,12 @@ fn run(src: &str) -> Result<(), Vec<LoxError>> {
     for token in &tokens {
         println!("{}", token)
     }
+    let mut parser = Parser::new(tokens);
+    let node = parser.parse().map_err(|e| vec![e])?;
+    println!("ast: {:?} ", node);
+    let mut interpreter = Interpreter;
+    let value = interpreter.interpret(node).map_err(|e| vec![e])?;
+    println!("Evaluado a: {:?} ", value);
     Ok(())
 }
 
