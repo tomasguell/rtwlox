@@ -1,8 +1,20 @@
 use crate::error::LoxError;
 use crate::token::{Token, TokenType};
 use std::string::ParseError;
-#[derive(Debug)]
 
+#[derive(Debug)]
+pub enum StmtKind {
+    Expression(Node),
+    Print(Node),
+}
+
+#[derive(Debug)]
+pub struct Statement {
+    pub kind: StmtKind,
+    pub line: usize,
+}
+
+#[derive(Debug)]
 pub enum NodeKind {
     Literal(Value),
     Binary {
@@ -122,6 +134,7 @@ impl Parser {
         self.peek() == token
     }
 
+    //match() en el libro
     fn advance_if(&mut self, types: &[TokenType]) -> Option<Token> {
         for t in types {
             if self.check(t) {
@@ -233,19 +246,53 @@ impl Parser {
             TokenType::LEFT_PAREN => {
                 let expr = self.expression()?;
                 self.consume(
-                    &[TokenType::LEFT_PAREN], //chanchada
+                    &[TokenType::RIGHT_PAREN],
                     "Se esperaba ')' después de la expresión.",
                 )?;
                 Ok(Node::grouping(expr, token.line))
             }
-            _ => unreachable!(
-                "Solo podemos entrar bajo estos 2 token types, y entraste con {:?}",
-                token.token_type
-            ),
+            _ => Err(LoxError::parse(
+                self.peek_token(),
+                "Se esperaba una expresion",
+            )),
         }
     }
 
-    pub fn parse(&mut self) -> Result<Node, LoxError> {
-        self.expression()
+    pub fn print_statement(&mut self) -> Result<Statement, LoxError> {
+        let expr = self.expression()?;
+        self.consume(
+            &[TokenType::SEMICOLON],
+            "Se esperaba un ';' despues de el Print Statement",
+        )?;
+        Ok(Statement {
+            kind: StmtKind::Print(expr),
+            line: 0,
+        })
+    }
+    pub fn expression_statement(&mut self) -> Result<Statement, LoxError> {
+        let expr = self.expression()?;
+        self.consume(
+            &[TokenType::SEMICOLON],
+            "Se esperaba un ';' despues de el Print Statement",
+        )?;
+        Ok(Statement {
+            kind: StmtKind::Expression(expr),
+            line: 0,
+        })
+    }
+    pub fn statement(&mut self) -> Result<Statement, LoxError> {
+        if self.advance_if(&[TokenType::PRINT]).is_some() {
+            self.print_statement()
+        } else {
+            self.expression_statement()
+        }
+    }
+
+    pub fn parse(&mut self) -> Result<Vec<Statement>, LoxError> {
+        let mut statements: Vec<Statement> = Vec::new();
+        while !self.is_at_end() {
+            statements.push(self.statement()?);
+        }
+        Ok(statements)
     }
 }

@@ -1,5 +1,5 @@
 use crate::error::LoxError;
-use crate::parser::{BinaryOp, Node, NodeKind, UnaryOp, Value};
+use crate::parser::{BinaryOp, Node, NodeKind, Statement, StmtKind, UnaryOp, Value};
 
 pub struct Interpreter; /* {
 ast: &Node,
@@ -15,6 +15,16 @@ impl Interpreter {
             Value::Nil => false,
             Value::Bool(false) => false,
             _ => true,
+        }
+    }
+
+    pub fn execute(&mut self, stmt: &Statement) -> Result<(), LoxError> {
+        match &stmt.kind {
+            StmtKind::Print(n) => Ok(println!("{:?}", self.evaluate(n)?)),
+            StmtKind::Expression(n) => {
+                self.evaluate(n)?;
+                Ok(())
+            }
         }
     }
 
@@ -62,7 +72,10 @@ impl Interpreter {
         }
     }
 
-    pub fn interpret(&mut self, ast: Node) -> Result<Value, LoxError> {
-        self.evaluate(&ast)
+    pub fn interpret(&mut self, statements: &Vec<Statement>) -> Result<(), LoxError> {
+        for s in statements {
+            self.execute(&s)?;
+        }
+        Ok(())
     }
 }

@@ -15,6 +15,7 @@ use token::Token;
 fn run_prompt() -> ExitCode {
     println!("Empezando el modo shell, terminar con CTRL+D");
     let mut line = String::new();
+    let mut interpreter = Interpreter;
     loop {
         print!(">");
         io::stdout().flush().expect("Error at flush");
@@ -27,7 +28,8 @@ fn run_prompt() -> ExitCode {
         }
 
         println!("Leí: {}", line.trim_end());
-        if let Err(errors) = run(&line) {
+
+        if let Err(errors) = run(&line, &mut interpreter) {
             for e in &errors {
                 eprintln!("{}", e);
             }
@@ -43,7 +45,9 @@ fn run_file(path_to_src: &str) -> ExitCode {
     };
     //println!("{}", src);
 
-    if let Err(errors) = run(&src) {
+    let mut interpreter = Interpreter;
+
+    if let Err(errors) = run(&src, &mut interpreter) {
         for e in &errors {
             eprintln!("{}", e);
         }
@@ -53,7 +57,7 @@ fn run_file(path_to_src: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run(src: &str) -> Result<(), Vec<LoxError>> {
+fn run(src: &str, interpreter: &mut Interpreter) -> Result<(), Vec<LoxError>> {
     let scanner = Scanner::new(&src);
     let tokens = scanner.scan_tokens()?;
     for token in &tokens {
@@ -62,8 +66,7 @@ fn run(src: &str) -> Result<(), Vec<LoxError>> {
     let mut parser = Parser::new(tokens);
     let node = parser.parse().map_err(|e| vec![e])?;
     println!("ast: {:?} ", node);
-    let mut interpreter = Interpreter;
-    let value = interpreter.interpret(node).map_err(|e| vec![e])?;
+    let value = interpreter.interpret(&node).map_err(|e| vec![e])?;
     println!("Evaluado a: {:?} ", value);
     Ok(())
 }
