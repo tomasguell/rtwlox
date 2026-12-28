@@ -6,12 +6,29 @@ use std::string::ParseError;
 pub enum StmtKind {
     Expression(Node),
     Print(Node),
+    Var {
+        keyword: Token,
+        expression: Option<Node>,
+    }, //var declaration
 }
 
 #[derive(Debug)]
 pub struct Statement {
     pub kind: StmtKind,
     pub line: usize,
+}
+
+impl Statement {
+    pub fn var(keyword: Token, expression: Option<Node>) -> Self {
+        let line = keyword.line;
+        Statement {
+            kind: StmtKind::Var {
+                keyword,
+                expression,
+            },
+            line,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -27,6 +44,7 @@ pub enum NodeKind {
         node: Box<Node>,
     },
     Grouping(Box<Node>),
+    Variable(Token),
 }
 #[derive(Debug)]
 pub struct Node {
@@ -67,6 +85,12 @@ impl Node {
         Node {
             kind: NodeKind::Grouping(Box::new(inner)),
             line,
+        }
+    }
+    pub fn variable(token: Token) -> Self {
+        Node {
+            kind: NodeKind::Variable(token),
+            line: token.line,
         }
     }
 }
@@ -129,6 +153,9 @@ impl Parser {
     fn peek_token(&self) -> &Token {
         &self.tokens[self.position]
     }
+    fn peek_token_previous(&self) -> &Token {
+        &self.tokens[self.position - 1]
+    }
 
     fn check(&self, token: &TokenType) -> bool {
         self.peek() == token
@@ -144,11 +171,27 @@ impl Parser {
         }
         None
     }
+    fn check_for_types(&mut self, types: &[TokenType]) -> bool {
+        for t in types {
+            if self.check(t) {
+                return true;
+            }
+        }
+        false
+    }
 
     fn consume(&mut self, types: &[TokenType], message: &str) -> Result<&TokenType, LoxError> {
         for t in types {
             if self.check(t) {
                 return Ok(&self.advance().token_type);
+            }
+        }
+        Err(LoxError::parse(self.peek_token(), message.to_string()))
+    }
+    fn consume_token(&mut self, types: &[TokenType], message: &str) -> Result<&Token, LoxError> {
+        for t in types {
+            if self.check(t) {
+                return Ok(&self.advance());
             }
         }
         Err(LoxError::parse(self.peek_token(), message.to_string()))
@@ -251,6 +294,8 @@ impl Parser {
                 )?;
                 Ok(Node::grouping(expr, token.line))
             }
+            TokenType::IDENTIFIER => Ok(Node::variable(token)),
+
             _ => Err(LoxError::parse(
                 self.peek_token(),
                 "Se esperaba una expresion",
@@ -287,11 +332,67 @@ impl Parser {
             self.expression_statement()
         }
     }
+    pub fn var_declaration(&mut self) -> Result<Statement, LoxError> {
+        let token = self
+            .consume_token(
+                &[TokenType::IDENTIFIER],
+                "Se esperaba el nombre de una variable",
+            )?
+            .clone();
+        let mut initializer: Option<Node> = None;
+        if self.advance_if(&[TokenType::EQUAL]).is_some() {
+            initializer = Some(self.expression()?);
+        }
+        self.consume(
+            &[TokenType::SEMICOLON],
+            "Se esperaba un ';' despues de la declaracion de variable. ",
+        )?;
+        Ok(Statement::var(token, initializer))
+    }
+    pub fn declaration(&mut self) -> Option<Statement> {
+        let result = if self.advance_if(&[TokenType::VAR]).is_some() {
+            self.var_declaration()
+        } else {
+            self.statement()
+        };
+
+        match result {
+            Ok(s) => Some(s),
+            Err(l) => {
+                self.synchronize();
+                None
+            }
+        }
+    }
+
+    fn synchronize(&mut self) {
+        self.advance();
+        while !self.is_at_end() {
+            if self.peek_token_previous().token_type == TokenType::SEMICOLON {
+                return;
+            };
+            if self.check_for_types(&[
+                TokenType::CLASS,
+                TokenType::FUN,
+                TokenType::VAR,
+                TokenType::FOR,
+                TokenType::IF,
+                TokenType::WHILE,
+                TokenType::PRINT,
+                TokenType::RETURN,
+            ]) {
+                return;
+            }
+            self.advance();
+        }
+    }
 
     pub fn parse(&mut self) -> Result<Vec<Statement>, LoxError> {
         let mut statements: Vec<Statement> = Vec::new();
         while !self.is_at_end() {
-            statements.push(self.statement()?);
+            if let Some(s) = self.declaration() {
+                statements.push(s);
+            }
         }
         Ok(statements)
     }

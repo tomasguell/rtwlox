@@ -1,9 +1,9 @@
+mod environment;
 mod error;
 mod interpreter;
 mod parser;
 mod scanner;
 mod token;
-
 use crate::error::LoxError;
 use crate::interpreter::Interpreter;
 use parser::Parser;
