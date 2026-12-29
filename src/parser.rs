@@ -88,9 +88,10 @@ impl Node {
         }
     }
     pub fn variable(token: Token) -> Self {
+        let line = token.line;
         Node {
             kind: NodeKind::Variable(token),
-            line: token.line,
+            line,
         }
     }
 }

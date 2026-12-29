@@ -1,14 +1,17 @@
+use crate::environment::Environment;
 use crate::error::LoxError;
 use crate::parser::{BinaryOp, Node, NodeKind, Statement, StmtKind, UnaryOp, Value};
 
-pub struct Interpreter; /* {
-ast: &Node,
-} */
+pub struct Interpreter {
+    environment: Environment,
+}
 
 impl Interpreter {
-    /*   pub fn new(ast: &Node) -> Self {
-        Interpreter { ast }
-    } */
+    pub fn new() -> Self {
+        Interpreter {
+            environment: Environment::new(),
+        }
+    }
 
     fn is_truthy(value: Value) -> bool {
         match value {
@@ -25,12 +28,24 @@ impl Interpreter {
                 self.evaluate(n)?;
                 Ok(())
             }
+            StmtKind::Var {
+                keyword,
+                expression,
+            } => {
+                let value: Value = match expression {
+                    Some(initializer) => self.evaluate(initializer)?,
+                    None => Value::Nil,
+                };
+                self.environment.define(keyword.lexeme.clone(), value);
+                Ok(())
+            }
         }
     }
 
     pub fn evaluate(&mut self, ast: &Node) -> Result<Value, LoxError> {
         match &ast.kind {
             NodeKind::Literal(v) => Ok(v.clone()),
+            NodeKind::Variable(v) => self.environment.get(v),
             NodeKind::Unary { op, node } => {
                 // {!-123}
                 let right = self.evaluate(node)?;

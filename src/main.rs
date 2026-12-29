@@ -15,7 +15,7 @@ use token::Token;
 fn run_prompt() -> ExitCode {
     println!("Empezando el modo shell, terminar con CTRL+D");
     let mut line = String::new();
-    let mut interpreter = Interpreter;
+    let mut interpreter = Interpreter::new();
     loop {
         print!(">");
         io::stdout().flush().expect("Error at flush");
@@ -45,7 +45,7 @@ fn run_file(path_to_src: &str) -> ExitCode {
     };
     //println!("{}", src);
 
-    let mut interpreter = Interpreter;
+    let mut interpreter = Interpreter::new();
 
     if let Err(errors) = run(&src, &mut interpreter) {
         for e in &errors {
