@@ -63,8 +63,8 @@ fn run(src: &str, interpreter: &mut Interpreter) -> Result<(), Vec<LoxError>> {
     for token in &tokens {
         println!("{}", token)
     }
-    let mut parser = Parser::new(tokens);
-    let node = parser.parse().map_err(|e| vec![e])?;
+    let parser = Parser::new(tokens);
+    let node = parser.parse()?;
     println!("ast: {:?} ", node);
     let value = interpreter.interpret(&node).map_err(|e| vec![e])?;
     println!("Evaluado a: {:?} ", value);

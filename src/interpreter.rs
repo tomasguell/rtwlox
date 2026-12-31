@@ -1,15 +1,17 @@
 use crate::environment::Environment;
 use crate::error::LoxError;
 use crate::parser::{BinaryOp, Node, NodeKind, Statement, StmtKind, UnaryOp, Value};
+use std::cell::RefCell;
 
+use std::rc::Rc;
 pub struct Interpreter {
-    environment: Environment,
+    environment: Rc<RefCell<Environment>>, //environment actual
 }
 
 impl Interpreter {
     pub fn new() -> Self {
         Interpreter {
-            environment: Environment::new(),
+            environment: Rc::new(RefCell::new(Environment::new(None))),
         }
     }
 
@@ -19,6 +21,24 @@ impl Interpreter {
             Value::Bool(false) => false,
             _ => true,
         }
+    }
+
+    fn execute_block(
+        &mut self,
+        list_statements: &Vec<Statement>,
+        env: Rc<RefCell<Environment>>,
+    ) -> Result<(), LoxError> {
+        let previous = self.environment.clone();
+        self.environment = env;
+        let mut result = Ok(());
+        for statement in list_statements {
+            if let Err(e) = self.execute(&statement) {
+                result = Err(e);
+                break;
+            }
+        }
+        self.environment = previous;
+        result
     }
 
     pub fn execute(&mut self, stmt: &Statement) -> Result<(), LoxError> {
@@ -36,7 +56,16 @@ impl Interpreter {
                     Some(initializer) => self.evaluate(initializer)?,
                     None => Value::Nil,
                 };
-                self.environment.define(keyword.lexeme.clone(), value);
+                self.environment
+                    .borrow_mut()
+                    .define(keyword.lexeme.clone(), value);
+                Ok(())
+            }
+            StmtKind::Block(stmts) => {
+                let block_env = Rc::new(RefCell::new(Environment::new(Some(
+                    self.environment.clone(),
+                ))));
+                self.execute_block(stmts, block_env)?;
                 Ok(())
             }
         }
@@ -45,7 +74,14 @@ impl Interpreter {
     pub fn evaluate(&mut self, ast: &Node) -> Result<Value, LoxError> {
         match &ast.kind {
             NodeKind::Literal(v) => Ok(v.clone()),
-            NodeKind::Variable(v) => self.environment.get(v),
+            NodeKind::Variable(v) => self.environment.borrow().get(v),
+            NodeKind::Assign { name, value } => {
+                let evaluated_value = self.evaluate(value)?;
+                self.environment
+                    .borrow_mut()
+                    .assign(name, evaluated_value.clone())?;
+                Ok(evaluated_value)
+            }
             NodeKind::Unary { op, node } => {
                 // {!-123}
                 let right = self.evaluate(node)?;

@@ -10,6 +10,7 @@ pub enum StmtKind {
         keyword: Token,
         expression: Option<Node>,
     }, //var declaration
+    Block(Vec<Statement>),
 }
 
 #[derive(Debug)]
@@ -29,8 +30,16 @@ impl Statement {
             line,
         }
     }
+    pub fn block(statements: Vec<Statement>, left_brace: Token) -> Self {
+        let line = left_brace.line;
+        Statement {
+            kind: StmtKind::Block(statements),
+            line,
+        }
+    }
 }
 
+// Expressions
 #[derive(Debug)]
 pub enum NodeKind {
     Literal(Value),
@@ -45,6 +54,10 @@ pub enum NodeKind {
     },
     Grouping(Box<Node>),
     Variable(Token),
+    Assign {
+        name: Token,
+        value: Box<Node>,
+    },
 }
 #[derive(Debug)]
 pub struct Node {
@@ -94,6 +107,17 @@ impl Node {
             line,
         }
     }
+
+    pub fn assign(name: Token, value: Node) -> Self {
+        let line = name.line;
+        Node {
+            kind: NodeKind::Assign {
+                name,
+                value: Box::new(value),
+            },
+            line,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -125,6 +149,7 @@ pub enum UnaryOp {
 pub struct Parser {
     tokens: Vec<Token>,
     position: usize,
+    errors: Vec<LoxError>,
 }
 
 impl Parser {
@@ -132,6 +157,7 @@ impl Parser {
         Parser {
             tokens,
             position: 0,
+            errors: vec![],
         }
     }
 
@@ -198,9 +224,28 @@ impl Parser {
         Err(LoxError::parse(self.peek_token(), message.to_string()))
     }
     pub fn expression(&mut self) -> Result<Node, LoxError> {
-        let mut expr = self.equality()?;
+        //let mut expr = self.equality()?; viejo
+        let mut expr = self.assignment()?;
         Ok(expr)
     }
+
+    pub fn assignment(&mut self) -> Result<Node, LoxError> {
+        let mut expr = self.equality()?;
+
+        let token = self.advance_if(&[TokenType::EQUAL]);
+        match token {
+            Some(t) => {
+                let value = self.assignment()?;
+
+                match expr.kind {
+                    NodeKind::Variable(n) => Ok(Node::assign(n, value)),
+                    _ => Err(LoxError::parse(&t, "Target de asignamiento invalido. ")),
+                }
+            }
+            None => Ok(expr),
+        }
+    }
+
     pub fn equality(&mut self) -> Result<Node, LoxError> {
         let mut expr = self.comparison()?;
         while let Some(t) = self.advance_if(&[TokenType::BANG_EQUAL, TokenType::EQUAL_EQUAL]) {
@@ -326,9 +371,28 @@ impl Parser {
             line: 0,
         })
     }
+
+    pub fn block_statement(&mut self) -> Result<Statement, LoxError> {
+        let mut list_statements = vec![];
+        let left_brace = self.peek_token_previous().clone();
+        while !self.check_for_types(&[TokenType::RIGHT_BRACE, TokenType::EOF]) {
+            if let Some(s) = self.declaration() {
+                list_statements.push(s);
+            }
+        }
+        self.consume(
+            &[TokenType::RIGHT_BRACE],
+            "Se esperaba un '}' despues del bloque. ",
+        )?;
+        Ok(Statement::block(list_statements, left_brace))
+    }
+
     pub fn statement(&mut self) -> Result<Statement, LoxError> {
         if self.advance_if(&[TokenType::PRINT]).is_some() {
-            self.print_statement()
+            return self.print_statement();
+        };
+        if self.advance_if(&[TokenType::LEFT_BRACE]).is_some() {
+            self.block_statement()
         } else {
             self.expression_statement()
         }
@@ -360,6 +424,7 @@ impl Parser {
         match result {
             Ok(s) => Some(s),
             Err(l) => {
+                self.errors.push(l);
                 self.synchronize();
                 None
             }
@@ -388,13 +453,17 @@ impl Parser {
         }
     }
 
-    pub fn parse(&mut self) -> Result<Vec<Statement>, LoxError> {
+    pub fn parse(mut self) -> Result<Vec<Statement>, Vec<LoxError>> {
         let mut statements: Vec<Statement> = Vec::new();
         while !self.is_at_end() {
             if let Some(s) = self.declaration() {
                 statements.push(s);
             }
         }
-        Ok(statements)
+        if self.errors.is_empty() {
+            Ok(statements)
+        } else {
+            Err(self.errors)
+        }
     }
 }
